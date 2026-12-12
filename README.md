@@ -1,10 +1,10 @@
 # testGate
 
 Сервис-интегратор на Spring Boot, который принимает JSON по REST, обрабатывает его
-хранимой процедурой в MSSQL, затем по расписанию забирает результаты из второй процедуры,
+процедурой в PostgreSQL, затем по расписанию забирает результаты из второй процедуры,
 отправляет их наружу через Feign и подтверждает доставку третьей процедурой. Если доставка
 не удалась после всех повторов, уходит уведомление на почту. Счётчики попыток доставки
-хранятся в PostgreSQL, поэтому рестарт приложения не приводит к повторным попыткам.
+хранятся в той же базе, поэтому рестарт приложения не приводит к повторным попыткам.
 
 ## Стек
 
@@ -14,8 +14,8 @@
 | Java | **25 (LTS)** |
 | Gradle | 9.9.3 (wrapper, Groovy DSL) |
 | Spring Cloud | 2026.0.0 (OpenFeign) |
-| БД процедур | Microsoft SQL Server (JDBC) |
-| Реестр попыток | PostgreSQL (JDBC), таблица создаётся при старте |
+| БД | PostgreSQL (JDBC) — процедуры и реестр попыток в базе `testgate` |
+| Миграции | Liquibase 5.x (`spring-boot-starter-liquibase`) |
 | Почта | Spring Mail API (`JavaMailSender`) |
 
 > Официальной «LTS-линейки» у Spring Boot нет: поддержка каждого минорного релиза длится
@@ -45,7 +45,7 @@ flowchart LR
    (`testgate.procedure1.thread-count`, по умолчанию 8 потоков, очередь 256). На каждый
    вызов заводится watchdog: если процедура не уложилась в `timeout-ms` (5 с), рабочий поток
    прерывается, в лог пишется `ERROR procedure1 exceeded the ... timeout`, а у самой JDBC-команды
-   дополнительно выставлен `setQueryTimeout` — так вызов обрывается и на стороне MSSQL.
+   дополнительно выставлен `setQueryTimeout` — так вызов обрывается и на стороне PostgreSQL.
    При переполнении очереди запрос получает `503` (backpressure).
 3. **Опрос procedure2 многопоточно.** `@Scheduled(fixedDelay = 5 с)` вызывает procedure2
    (`batch-size` = 100). Каждая полученная строка уходит в пул listener (4 потока), поэтому
@@ -68,7 +68,7 @@ flowchart LR
 | `api` | `RestCotroller1`, DTO ответа, обработчик ошибок |
 | `service` | `Procedure1Service` (пул + таймауты), `Procedure2Poller`, `ResultDeliveryService` |
 | `dao` | JDBC-вызовы трёх процедур (`ProcedureDao` / `JdbcProcedureDao`) |
-| `registry` | PostgreSQL-реестр попыток: `DeliveryAttemptStore`, `JdbcDeliveryAttemptStore`, создание схемы |
+| `registry` | PostgreSQL-реестр попыток: `DeliveryAttemptStore`, `JdbcDeliveryAttemptStore` |
 | `client` | Feign-клиент получателя и DTO результата |
 | `notify` | письмо о недоставленном результате |
 | `config` | свойства `testgate.*`, пулы потоков |
@@ -100,19 +100,25 @@ X-Request-Id: order-42
 
 ## Контракт БД
 
-Сигнатуры процедур (полный пример — [sql/mssql-procedures.sql](sql/mssql-procedures.sql)):
+Схема и процедуры создаются Liquibase-чейнджлогом
+([003-create-testgate-procedures.yaml](src/main/resources/db/changelog/changes/003-create-testgate-procedures.yaml)):
 
 ```sql
-procedure1 @request_id NVARCHAR(100), @payload NVARCHAR(MAX)
-procedure2 @batch_size INT   -- результат: id, request_id, payload
-procedure3 @id BIGINT        -- подтверждение прочтения
+procedure1(p_request_id text, p_payload text) returns void
+procedure2(p_batch_size integer) returns table (id bigint, request_id text, payload text)
+procedure3(p_id bigint) returns void
 ```
+
+Вызовы идут как `SELECT procedure1(?, ?)`, `SELECT id, request_id, payload FROM procedure2(?)`
+и `SELECT procedure3(?)` — процедуры реализованы функциями PostgreSQL.
 
 Имена процедур и таймаут JDBC настраиваются через `testgate.procedures.*`.
 
 ## Реестр попыток (PostgreSQL)
 
-Таблица создаётся автоматически при старте (`testgate.registry.initialize-schema=true`):
+Всей схемой базы `testgate` управляет **Liquibase**: changelog применяется при старте.
+Таблица реестра создаётся changeset-ом `001-create-testgate-delivery-attempt`
+([db.changelog-master.yaml](src/main/resources/db/changelog/db.changelog-master.yaml)):
 
 ```sql
 CREATE TABLE IF NOT EXISTS testgate_delivery_attempt (
@@ -139,6 +145,27 @@ CREATE TABLE IF NOT EXISTS testgate_delivery_attempt (
 - Разросшиеся «отравленные» строки можно чистить вручную:
   `DELETE FROM testgate_delivery_attempt WHERE status = 'EXHAUSTED' AND updated_at < now() - interval '30 days';`
 
+### Миграции
+
+```
+src/main/resources/db/changelog/
+├── db.changelog-master.yaml                  # подключает changeset-файлы
+└── changes/
+    ├── 001-create-testgate-delivery-attempt.yaml
+    ├── 002-create-testgate-result-table.yaml
+    └── 003-create-testgate-procedures.yaml
+```
+
+- Liquibase 5.x подключается стартером `spring-boot-starter-liquibase`; путь к мастер-чейнджлогу
+  задан в `spring.liquibase.change-log`.
+- Служебные таблицы `databasechangelog` / `databasechangeloglock` создаются в том же
+  PostgreSQL-схеме (`public`).
+- Новая миграция: добавить файл `changes/004-....yaml` и `include` на него в мастер-чейнджлог;
+  id changeset-а менять нельзя — Liquibase считает его идентификатором применённой миграции.
+- Откат последней миграции: `liquibase rollback-count --count=1` (у changeset-ов заданы
+  `rollback`: удаление функции/таблицы).
+- При недоступном PostgreSQL миграция не применяется, и приложение не стартует (fail-fast).
+
 ## Конфигурация
 
 Все параметры лежат в [application.yml](src/main/resources/application.yml) и переопределяются
@@ -156,10 +183,10 @@ CREATE TABLE IF NOT EXISTS testgate_delivery_attempt (
 | `testgate.delivery.backoff-ms` / `backoff-multiplier` / `max-backoff-ms` | 2000 / 2.0 / 30000 | паузы между попытками |
 | `testgate.result-sender.url` | `http://localhost:8090` | адрес внешней системы (Feign) |
 | `testgate.mail.enabled` / `from` / `to` | true / testgate@example.com / ops@example.com | почтовые уведомления |
-| `testgate.mssql.url` / `username` / `password` | `jdbc:sqlserver://localhost:1433;databaseName=testgate…` | MSSQL с процедурами |
-| `testgate.registry.url` / `username` / `password` | `jdbc:postgresql://localhost:5432/testgate`, testgate/testgate | PostgreSQL с реестром попыток |
-| `testgate.registry.initialize-schema` | true | создавать таблицу реестра при старте |
-| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USERNAME`, `DB_PASSWORD` | localhost / 1433 / testgate / sa / … | подключение к MSSQL |
+| `spring.datasource.url` | `jdbc:postgresql://localhost:5432/testgate` | база `testgate` (процедуры и реестр) |
+| `spring.datasource.username` / `password` | testgate / testgate | доступ к базе |
+| `spring.liquibase.change-log` | `classpath:db/changelog/db.changelog-master.yaml` | мастер-чейнджлог схемы |
+| `spring.liquibase.enabled` | true | выполнять миграции при старте |
 | `PG_HOST`, `PG_PORT`, `PG_DB`, `PG_USERNAME`, `PG_PASSWORD` | localhost / 5432 / testgate / testgate / testgate | подключение к PostgreSQL |
 | `MAIL_HOST`, `MAIL_PORT` | localhost / 1025 | SMTP |
 
@@ -168,25 +195,22 @@ CREATE TABLE IF NOT EXISTS testgate_delivery_attempt (
 Требуются JDK 25 (или 21 — тогда поменяйте `java.toolchain` в build.gradle) и Docker.
 
 ```bash
-# 1. MSSQL + PostgreSQL + Mailpit (SMTP-заглушка, письма видны на http://localhost:8025)
+# 1. PostgreSQL + Mailpit (SMTP-заглушка, письма видны на http://localhost:8025)
 docker compose up -d
 
-# 2. Схема и процедуры
-docker exec testgate-mssql /opt/mssql-tools18/bin/sqlcmd \
-    -S localhost -U sa -P 'YourStrong!Passw0rd' -C -i /sql/mssql-procedures.sql
-
-# 3. Приложение
+# 2. Приложение: Liquibase сам создаст таблицы и процедуры
 ./gradlew bootRun
 
-# 4. Проверка
+# 3. Проверка
 curl -i -X POST http://localhost:8080/api/v1/requests \
     -H 'Content-Type: application/json' -H 'X-Request-Id: order-42' \
     -d '{"customer":"ACME","amount":42}'
 ```
 
-Таблицу реестра в PostgreSQL приложение создаёт само при старте. Если PostgreSQL
-недоступен, приложение не стартует (fail-fast) — без реестра нельзя гарантировать
-отсутствие повторных попыток.
+Схему базы `testgate` (таблицы и процедуры) приложение создаёт само при старте через
+Liquibase (пользователю БД нужны права на создание объектов). Если PostgreSQL недоступен,
+приложение не стартует (fail-fast) — без реестра нельзя гарантировать отсутствие повторных
+попыток.
 
 Внешняя система-получатель (`testgate.result-sender.url`) должна принимать
 `POST /api/v1/results` с телом `{"id":1,"requestId":"order-42","payload":"{...}"}`.
@@ -205,12 +229,17 @@ java -jar build/libs/testGate-0.0.1-SNAPSHOT.jar
 подтверждением, ретраи до исчерпания попыток, продолжение счёта после «рестарта»,
 однократное письмо, содержимое письма.
 
-Интеграционный тест реестра запускается только при заданном PostgreSQL:
+Интеграционные тесты применяют настоящий Liquibase-чейнджлог к PostgreSQL: проверяются
+запись changeset-а `001-create-testgate-delivery-attempt` в `databasechangelog`, работа реестра
+попыток и вызовы всех трёх процедур (`procedure1` → строка в `testgate_result` →
+`procedure2` → `procedure3` помечает прочитанной).
+
+Интеграционные тесты запускаются только при заданном PostgreSQL:
 
 ```bash
 TESTGATE_TEST_PG_URL=jdbc:postgresql://localhost:5432/testgate \
 TESTGATE_TEST_PG_USER=testgate TESTGATE_TEST_PG_PASSWORD=testgate \
-./gradlew test --tests '*JdbcDeliveryAttemptStoreTest'
+./gradlew test --tests '*Jdbc*Test'
 ```
 
 ## Проектные замечания
@@ -226,5 +255,5 @@ TESTGATE_TEST_PG_USER=testgate TESTGATE_TEST_PG_PASSWORD=testgate \
   попыток — сервис такие строки пропускает без повторных писем и без новых попыток,
   пока существует запись `EXHAUSTED` в PostgreSQL.
 - **Таймаут procedure1 двойной**: watchdog прерывает поток, `setQueryTimeout` обрывает запрос
-  в SQL Server. JDBC-драйвер не всегда реагирует на interrupt, поэтому оба механизма важны.
+  в PostgreSQL. JDBC-драйвер не всегда реагирует на interrupt, поэтому оба механизма важны.
 - **Пейлоад не парсится** — сервис выступает транспортом, схема JSON принадлежит procedure1.

@@ -3,7 +3,7 @@ package com.example.testgate.dao;
 import java.util.List;
 
 /**
- * JDBC access to the three MSSQL stored procedures of the integration.
+ * JDBC access to the three PostgreSQL procedures of the integration.
  */
 public interface ProcedureDao {
 

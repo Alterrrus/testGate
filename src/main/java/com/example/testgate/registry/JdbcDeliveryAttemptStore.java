@@ -1,6 +1,5 @@
 package com.example.testgate.registry;
 
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -50,7 +49,7 @@ public class JdbcDeliveryAttemptStore implements DeliveryAttemptStore {
 
 	private final JdbcTemplate jdbcTemplate;
 
-	public JdbcDeliveryAttemptStore(@Qualifier("registryJdbcTemplate") JdbcTemplate jdbcTemplate) {
+	public JdbcDeliveryAttemptStore(JdbcTemplate jdbcTemplate) {
 		this.jdbcTemplate = jdbcTemplate;
 	}
 

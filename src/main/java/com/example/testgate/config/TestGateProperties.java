@@ -10,10 +10,6 @@ public class TestGateProperties {
 
 	private final ProceduresSettings procedures = new ProceduresSettings();
 
-	private final JdbcSettings mssql = new JdbcSettings();
-
-	private final JdbcSettings registry = new JdbcSettings();
-
 	private final Procedure1Settings procedure1 = new Procedure1Settings();
 
 	private final ListenerSettings listener = new ListenerSettings();
@@ -26,14 +22,6 @@ public class TestGateProperties {
 
 	public ProceduresSettings getProcedures() {
 		return this.procedures;
-	}
-
-	public JdbcSettings getMssql() {
-		return this.mssql;
-	}
-
-	public JdbcSettings getRegistry() {
-		return this.registry;
 	}
 
 	public Procedure1Settings getProcedure1() {
@@ -59,15 +47,15 @@ public class TestGateProperties {
 	public static class ProceduresSettings {
 
 		/** Stored procedure that processes an incoming request. */
-		private String procedure1 = "dbo.procedure1";
+		private String procedure1 = "procedure1";
 
 		/** Stored procedure that returns accumulated results of procedure1. */
-		private String procedure2 = "dbo.procedure2";
+		private String procedure2 = "procedure2";
 
 		/** Stored procedure that confirms that a result has been consumed. */
-		private String procedure3 = "dbo.procedure3";
+		private String procedure3 = "procedure3";
 
-		/** JDBC statement timeout applied to every stored procedure call. */
+		/** JDBC statement timeout applied to every procedure call. */
 		private int queryTimeoutSeconds = 10;
 
 		public String getProcedure1() {
@@ -137,105 +125,6 @@ public class TestGateProperties {
 
 		public void setTimeoutMs(long timeoutMs) {
 			this.timeoutMs = timeoutMs;
-		}
-
-	}
-
-	/**
-	 * Connection settings of one JDBC pool. Used twice: for the MSSQL procedures
-	 * ({@code testgate.mssql.*}) and for the PostgreSQL delivery attempt registry
-	 * ({@code testgate.registry.*}).
-	 */
-	public static class JdbcSettings {
-
-		private String url;
-
-		private String username;
-
-		private String password;
-
-		private String driverClassName;
-
-		private String poolName = "testgate-db";
-
-		private int maximumPoolSize = 10;
-
-		private int minimumIdle = 1;
-
-		private long connectionTimeoutMs = 5000;
-
-		private boolean initializeSchema = false;
-
-		public String getUrl() {
-			return this.url;
-		}
-
-		public void setUrl(String url) {
-			this.url = url;
-		}
-
-		public String getUsername() {
-			return this.username;
-		}
-
-		public void setUsername(String username) {
-			this.username = username;
-		}
-
-		public String getPassword() {
-			return this.password;
-		}
-
-		public void setPassword(String password) {
-			this.password = password;
-		}
-
-		public String getDriverClassName() {
-			return this.driverClassName;
-		}
-
-		public void setDriverClassName(String driverClassName) {
-			this.driverClassName = driverClassName;
-		}
-
-		public String getPoolName() {
-			return this.poolName;
-		}
-
-		public void setPoolName(String poolName) {
-			this.poolName = poolName;
-		}
-
-		public int getMaximumPoolSize() {
-			return this.maximumPoolSize;
-		}
-
-		public void setMaximumPoolSize(int maximumPoolSize) {
-			this.maximumPoolSize = maximumPoolSize;
-		}
-
-		public int getMinimumIdle() {
-			return this.minimumIdle;
-		}
-
-		public void setMinimumIdle(int minimumIdle) {
-			this.minimumIdle = minimumIdle;
-		}
-
-		public long getConnectionTimeoutMs() {
-			return this.connectionTimeoutMs;
-		}
-
-		public void setConnectionTimeoutMs(long connectionTimeoutMs) {
-			this.connectionTimeoutMs = connectionTimeoutMs;
-		}
-
-		public boolean isInitializeSchema() {
-			return this.initializeSchema;
-		}
-
-		public void setInitializeSchema(boolean initializeSchema) {
-			this.initializeSchema = initializeSchema;
 		}
 
 	}

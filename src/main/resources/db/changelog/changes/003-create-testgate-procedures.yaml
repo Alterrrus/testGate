@@ -1,0 +1,65 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-create-procedure1
+      author: testgate
+      comment: Accepts an incoming request and stores the result to be polled by procedure2.
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE OR REPLACE FUNCTION procedure1(p_request_id text, p_payload text)
+              RETURNS void
+              LANGUAGE plpgsql
+              AS $$
+              BEGIN
+                  INSERT INTO testgate_result (request_id, payload)
+                  VALUES (p_request_id, p_payload);
+              END;
+              $$;
+      rollback:
+        - sql:
+            sql: DROP FUNCTION IF EXISTS procedure1(text, text)
+  - changeSet:
+      id: 003-create-procedure2
+      author: testgate
+      comment: Returns accumulated results of procedure1 that are not delivered yet.
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE OR REPLACE FUNCTION procedure2(p_batch_size integer)
+              RETURNS TABLE (id bigint, request_id text, payload text)
+              LANGUAGE sql
+              STABLE
+              AS $$
+                  SELECT r.id, r.request_id, r.payload
+                  FROM testgate_result r
+                  WHERE r.read_at IS NULL
+                  ORDER BY r.id
+                  LIMIT p_batch_size;
+              $$;
+      rollback:
+        - sql:
+            sql: DROP FUNCTION IF EXISTS procedure2(integer)
+  - changeSet:
+      id: 003-create-procedure3
+      author: testgate
+      comment: Confirms that a result returned by procedure2 has been consumed.
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              CREATE OR REPLACE FUNCTION procedure3(p_id bigint)
+              RETURNS void
+              LANGUAGE plpgsql
+              AS $$
+              BEGIN
+                  UPDATE testgate_result
+                     SET read_at = now()
+                   WHERE id = p_id
+                     AND read_at IS NULL;
+              END;
+              $$;
+      rollback:
+        - sql:
+            sql: DROP FUNCTION IF EXISTS procedure3(bigint)

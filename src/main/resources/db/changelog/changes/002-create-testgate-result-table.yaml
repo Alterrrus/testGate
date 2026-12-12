@@ -1,0 +1,45 @@
+databaseChangeLog:
+  - changeSet:
+      id: 002-create-testgate-result-table
+      author: testgate
+      comment: Results of procedure1 that are accumulated and later polled by procedure2.
+      changes:
+        - createTable:
+            tableName: testgate_result
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_testgate_result
+                    nullable: false
+              - column:
+                  name: request_id
+                  type: TEXT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: payload
+                  type: TEXT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+              - column:
+                  name: read_at
+                  type: TIMESTAMP WITH TIME ZONE
+        - sql:
+            comment: Speeds up polling of not yet delivered results.
+            sql: >-
+              CREATE INDEX ix_testgate_result_unread
+              ON testgate_result (id)
+              WHERE read_at IS NULL
+      rollback:
+        - dropTable:
+            tableName: testgate_result

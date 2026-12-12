@@ -1,6 +1,16 @@
 spring:
   application:
     name: testGate
+  datasource:
+    url: jdbc:postgresql://${PG_HOST:localhost}:${PG_PORT:5432}/${PG_DB:testgate}
+    username: ${PG_USERNAME:testgate}
+    password: ${PG_PASSWORD:testgate}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      pool-name: testgate-db
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 5000
   mail:
     host: ${MAIL_HOST:localhost}
     port: ${MAIL_PORT:1025}
@@ -9,6 +19,8 @@ spring:
     properties:
       mail.smtp.auth: false
       mail.smtp.starttls.enable: false
+  liquibase:
+    change-log: classpath:db/changelog/db.changelog-master.yaml
   task:
     scheduling:
       pool:
@@ -44,29 +56,10 @@ info:
     description: TestGate integration service
 
 testgate:
-  mssql:
-    url: jdbc:sqlserver://${DB_HOST:localhost}:${DB_PORT:1433};databaseName=${DB_NAME:testgate};encrypt=true;trustServerCertificate=true
-    username: ${DB_USERNAME:sa}
-    password: ${DB_PASSWORD:YourStrong!Passw0rd}
-    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
-    pool-name: testgate-mssql
-    maximum-pool-size: 20
-    minimum-idle: 5
-    connection-timeout-ms: 5000
-  registry:
-    url: jdbc:postgresql://${PG_HOST:localhost}:${PG_PORT:5432}/${PG_DB:testgate}
-    username: ${PG_USERNAME:testgate}
-    password: ${PG_PASSWORD:testgate}
-    driver-class-name: org.postgresql.Driver
-    pool-name: testgate-registry
-    maximum-pool-size: 5
-    minimum-idle: 1
-    connection-timeout-ms: 5000
-    initialize-schema: true
   procedures:
-    procedure1: dbo.procedure1
-    procedure2: dbo.procedure2
-    procedure3: dbo.procedure3
+    procedure1: procedure1
+    procedure2: procedure2
+    procedure3: procedure3
     query-timeout-seconds: 10
   procedure1:
     thread-count: 8

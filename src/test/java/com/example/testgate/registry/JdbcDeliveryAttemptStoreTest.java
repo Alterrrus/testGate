@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import liquibase.integration.spring.SpringLiquibase;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -45,15 +46,20 @@ class JdbcDeliveryAttemptStoreTest {
 	private static JdbcDeliveryAttemptStore store;
 
 	@BeforeAll
-	static void createStore() {
+	static void createStore() throws Exception {
 		HikariConfig config = new HikariConfig();
 		config.setJdbcUrl(System.getenv("TESTGATE_TEST_PG_URL"));
 		config.setUsername(System.getenv().getOrDefault("TESTGATE_TEST_PG_USER", "testgate"));
 		config.setPassword(System.getenv().getOrDefault("TESTGATE_TEST_PG_PASSWORD", ""));
 		config.setMaximumPoolSize(2);
 		dataSource = new HikariDataSource(config);
+
+		SpringLiquibase liquibase = new SpringLiquibase();
+		liquibase.setDataSource(dataSource);
+		liquibase.setChangeLog("classpath:db/changelog/db.changelog-master.yaml");
+		liquibase.afterPropertiesSet();
+
 		jdbcTemplate = new JdbcTemplate(dataSource);
-		jdbcTemplate.execute(RegistrySchemaInitializer.DDL);
 		store = new JdbcDeliveryAttemptStore(jdbcTemplate);
 	}
 
@@ -77,6 +83,15 @@ class JdbcDeliveryAttemptStoreTest {
 		JdbcDeliveryAttemptStore afterRestart = new JdbcDeliveryAttemptStore(jdbcTemplate);
 
 		assertThat(afterRestart.registerAttempt(42L)).isEqualTo(3);
+	}
+
+	@Test
+	void appliesTheLiquibaseChangelog() {
+		Integer appliedChangesets = jdbcTemplate.queryForObject(
+				"SELECT count(*) FROM databasechangelog WHERE id = '001-create-testgate-delivery-attempt'",
+				Integer.class);
+
+		assertThat(appliedChangesets).isEqualTo(1);
 	}
 
 	@Test

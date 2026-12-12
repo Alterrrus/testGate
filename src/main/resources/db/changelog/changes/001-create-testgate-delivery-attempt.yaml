@@ -1,0 +1,46 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-testgate-delivery-attempt
+      author: testgate
+      comment: Persistent delivery attempt registry used to keep retry counters across restarts.
+      changes:
+        - createTable:
+            tableName: testgate_delivery_attempt
+            columns:
+              - column:
+                  name: result_id
+                  type: BIGINT
+                  constraints:
+                    primaryKey: true
+                    primaryKeyName: pk_testgate_delivery_attempt
+                    nullable: false
+              - column:
+                  name: attempts
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: VARCHAR(16)
+                  defaultValue: PENDING
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_error
+                  type: TEXT
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP WITH TIME ZONE
+                  defaultValueComputed: now()
+                  constraints:
+                    nullable: false
+        - sql:
+            comment: Only PENDING and EXHAUSTED are valid states of a registry row.
+            sql: >-
+              ALTER TABLE testgate_delivery_attempt
+              ADD CONSTRAINT ck_testgate_delivery_attempt_status
+              CHECK (status IN ('PENDING', 'EXHAUSTED'))
+      rollback:
+        - dropTable:
+            tableName: testgate_delivery_attempt

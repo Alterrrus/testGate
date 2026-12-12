@@ -1,0 +1,10 @@
+databaseChangeLog:
+  - include:
+      file: changes/001-create-testgate-delivery-attempt.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/002-create-testgate-result-table.yaml
+      relativeToChangelogFile: true
+  - include:
+      file: changes/003-create-testgate-procedures.yaml
+      relativeToChangelogFile: true
