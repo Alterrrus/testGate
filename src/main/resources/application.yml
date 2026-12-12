@@ -1,0 +1,92 @@
+spring:
+  application:
+    name: testGate
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: false
+      mail.smtp.starttls.enable: false
+  task:
+    scheduling:
+      pool:
+        size: 2
+      thread-name-prefix: testgate-scheduler-
+  cloud:
+    openfeign:
+      client:
+        config:
+          default:
+            connect-timeout: 3000
+            read-timeout: 15000
+
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+    description: TestGate integration service
+
+testgate:
+  mssql:
+    url: jdbc:sqlserver://${DB_HOST:localhost}:${DB_PORT:1433};databaseName=${DB_NAME:testgate};encrypt=true;trustServerCertificate=true
+    username: ${DB_USERNAME:sa}
+    password: ${DB_PASSWORD:YourStrong!Passw0rd}
+    driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
+    pool-name: testgate-mssql
+    maximum-pool-size: 20
+    minimum-idle: 5
+    connection-timeout-ms: 5000
+  registry:
+    url: jdbc:postgresql://${PG_HOST:localhost}:${PG_PORT:5432}/${PG_DB:testgate}
+    username: ${PG_USERNAME:testgate}
+    password: ${PG_PASSWORD:testgate}
+    driver-class-name: org.postgresql.Driver
+    pool-name: testgate-registry
+    maximum-pool-size: 5
+    minimum-idle: 1
+    connection-timeout-ms: 5000
+    initialize-schema: true
+  procedures:
+    procedure1: dbo.procedure1
+    procedure2: dbo.procedure2
+    procedure3: dbo.procedure3
+    query-timeout-seconds: 10
+  procedure1:
+    thread-count: 8
+    queue-capacity: 256
+    timeout-ms: 5000
+  listener:
+    enabled: true
+    batch-size: 100
+    thread-count: 4
+    queue-capacity: 1000
+    poll-interval-ms: 5000
+    initial-delay-ms: 10000
+  delivery:
+    max-attempts: 5
+    backoff-ms: 2000
+    backoff-multiplier: 2.0
+    max-backoff-ms: 30000
+  result-sender:
+    url: ${RESULT_SENDER_URL:http://localhost:8090}
+  mail:
+    enabled: ${MAIL_ENABLED:true}
+    from: ${MAIL_FROM:testgate@example.com}
+    to: ${MAIL_TO:ops@example.com}
