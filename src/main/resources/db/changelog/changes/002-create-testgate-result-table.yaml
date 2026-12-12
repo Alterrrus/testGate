@@ -3,6 +3,11 @@ databaseChangeLog:
       id: 002-create-testgate-result-table
       author: testgate
       comment: Results of procedure1 that are accumulated and later polled by procedure2.
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: testgate_result
       changes:
         - createTable:
             tableName: testgate_result
@@ -34,12 +39,20 @@ databaseChangeLog:
               - column:
                   name: read_at
                   type: TIMESTAMP WITH TIME ZONE
-        - sql:
-            comment: Speeds up polling of not yet delivered results.
-            sql: >-
-              CREATE INDEX ix_testgate_result_unread
-              ON testgate_result (id)
-              WHERE read_at IS NULL
       rollback:
         - dropTable:
             tableName: testgate_result
+
+  - changeSet:
+      id: 002-create-testgate-result-unread-index
+      author: testgate
+      comment: Speeds up polling of not yet delivered results (idempotent).
+      changes:
+        - sql:
+            sql: >-
+              CREATE INDEX IF NOT EXISTS ix_testgate_result_unread
+              ON testgate_result (id)
+              WHERE read_at IS NULL
+      rollback:
+        - sql:
+            sql: DROP INDEX IF EXISTS ix_testgate_result_unread

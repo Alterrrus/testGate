@@ -160,6 +160,14 @@ src/main/resources/db/changelog/
   задан в `spring.liquibase.change-log`.
 - Служебные таблицы `databasechangelog` / `databasechangeloglock` создаются в том же
   PostgreSQL-схеме (`public`).
+- Создание таблиц защищено предусловием `not: tableExists` + `onFail: MARK_RAN`: если таблица
+  уже существует (создана вручную или прошлой версией приложения), changeset помечается как
+  выполненный и миграция не падает.
+- Объекты, которые могли появиться раньше таблиц, создаются отдельными идемпотентными
+  changeset-ами: CHECK-ограничение — через `DO $$ ... IF NOT EXISTS ...`, индекс — через
+  `CREATE INDEX IF NOT EXISTS`. Так схема дозаполняется даже на «старой» базе.
+- Процедуры создаются через `CREATE OR REPLACE FUNCTION`, поэтому повторный запуск для них
+  тоже безопасен.
 - Новая миграция: добавить файл `changes/004-....yaml` и `include` на него в мастер-чейнджлог;
   id changeset-а менять нельзя — Liquibase считает его идентификатором применённой миграции.
 - Откат последней миграции: `liquibase rollback-count --count=1` (у changeset-ов заданы
@@ -232,7 +240,10 @@ java -jar build/libs/testGate-0.0.1-SNAPSHOT.jar
 Интеграционные тесты применяют настоящий Liquibase-чейнджлог к PostgreSQL: проверяются
 запись changeset-а `001-create-testgate-delivery-attempt` в `databasechangelog`, работа реестра
 попыток и вызовы всех трёх процедур (`procedure1` → строка в `testgate_result` →
-`procedure2` → `procedure3` помечает прочитанной).
+`procedure2` → `procedure3` помечает прочитанной). Отдельный тест
+`LiquibasePreconditionsTest` готовит базу с уже существующими таблицами и проверяет, что
+создание таблиц помечается `MARK_RAN`, а ограничение, индекс и процедуры всё равно создаются
+и повторный прогон ничего не меняет.
 
 Интеграционные тесты запускаются только при заданном PostgreSQL:
 

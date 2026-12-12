@@ -3,6 +3,11 @@ databaseChangeLog:
       id: 001-create-testgate-delivery-attempt
       author: testgate
       comment: Persistent delivery attempt registry used to keep retry counters across restarts.
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: testgate_delivery_attempt
       changes:
         - createTable:
             tableName: testgate_delivery_attempt
@@ -35,12 +40,32 @@ databaseChangeLog:
                   defaultValueComputed: now()
                   constraints:
                     nullable: false
-        - sql:
-            comment: Only PENDING and EXHAUSTED are valid states of a registry row.
-            sql: >-
-              ALTER TABLE testgate_delivery_attempt
-              ADD CONSTRAINT ck_testgate_delivery_attempt_status
-              CHECK (status IN ('PENDING', 'EXHAUSTED'))
       rollback:
         - dropTable:
             tableName: testgate_delivery_attempt
+
+  - changeSet:
+      id: 001-add-testgate-delivery-attempt-check
+      author: testgate
+      comment: Adds the status check even when the table already existed before Liquibase.
+      changes:
+        - sql:
+            splitStatements: false
+            sql: |
+              DO $$
+              BEGIN
+                  IF NOT EXISTS (
+                      SELECT 1
+                      FROM pg_constraint
+                      WHERE conrelid = 'testgate_delivery_attempt'::regclass
+                        AND conname = 'ck_testgate_delivery_attempt_status'
+                  ) THEN
+                      ALTER TABLE testgate_delivery_attempt
+                          ADD CONSTRAINT ck_testgate_delivery_attempt_status
+                          CHECK (status IN ('PENDING', 'EXHAUSTED'));
+                  END IF;
+              END
+              $$;
+      rollback:
+        - sql:
+            sql: ALTER TABLE testgate_delivery_attempt DROP CONSTRAINT IF EXISTS ck_testgate_delivery_attempt_status
