@@ -100,7 +100,7 @@ public class ResultDeliveryService {
 		if (this.store.markExhausted(result.id())) {
 			log.error("result {} could not be delivered after {} attempt(s), sending a failure notification",
 					result.id(), attempts);
-			this.mailNotifier.notifyDeliveryFailure(result, attempts, lastFailure);
+			//this.mailNotifier.notifyDeliveryFailure(result, attempts, lastFailure);
 		}
 		else {
 			log.debug("failure of result {} has already been reported", result.id());
